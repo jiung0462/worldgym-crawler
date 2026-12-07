@@ -2,7 +2,7 @@ const { chromium } = require('playwright');
 const axios = require('axios');
 
 (async () => {
-  console.log('🚀 啟動無頭瀏覽器 (抗延遲穩定版)...');
+  console.log('🚀 啟動無頭瀏覽器 (台南全館全課表版)...');
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
@@ -18,16 +18,12 @@ const axios = require('axios');
     return route.continue();
   });
 
+  // 移除 class_uid 限制，抓取台南全館所有課程
   const scrapeTasks = [
     {
-      name: '台南 BodyCombat (全老師)',
-      url: 'https://www.worldgymtaiwan.com/aerobics-schedule-search?city_code=67&branch_no=005,067,077,083,136,137,138,139,140,146&class_uid=AB0060001#query_result',
+      name: '台南全館所有課表',
+      url: 'https://www.worldgymtaiwan.com/aerobics-schedule-search?city_code=67&branch_no=005,067,077,083,136,137,138,139,140,146#query_result',
       filterPOnly: false
-    },
-    {
-      name: '台南 階梯/活力有氧 (僅限吳小P)',
-      url: 'https://www.worldgymtaiwan.com/aerobics-schedule-search?city_code=67&class_uid=AB0010028,AB0010029#query_result',
-      filterPOnly: true
     }
   ];
 
@@ -104,7 +100,7 @@ const axios = require('axios');
           teacher += " (代課)";
         }
 
-        let className = "BODYCOMBAT®";
+        let className = "";
         const lines = card.innerText.split('\n').map(s => s.trim()).filter(Boolean);
         if (lines.length >= 2 && !lines[1].includes('店') && !lines[1].includes(':')) {
           className = lines[1];
@@ -119,20 +115,16 @@ const axios = require('axios');
     });
   };
 
-  // 翻頁輔助函式：優先使用 Slick 原生 API，並具備動畫等待保護
   const slideNav = async (direction) => {
     return await page.evaluate((dir) => {
-      // 1. 嘗試呼叫 Slick API
       if (window.jQuery && jQuery('#schedule_area .slick-slider').length) {
         try {
           const slider = jQuery('#schedule_area .slick-slider');
-          const currentSlide = slider.slick('slickCurrentSlide');
           slider.slick(dir === 'next' ? 'slickNext' : 'slickPrev');
           return true;
         } catch(e) {}
       }
 
-      // 2. 備案：點擊 DOM 按鈕
       const selector = dir === 'next' ? 'button.slick-next' : 'button.slick-prev';
       const btn = document.querySelector(selector);
       if (btn && !btn.classList.contains('slick-disabled')) {
@@ -154,19 +146,17 @@ const axios = require('axios');
       await page.waitForSelector('#schedule_area', { timeout: 15000 }).catch(() => {});
       await page.waitForTimeout(2500);
 
-      // 往前回溯 2 週
       console.log('  ⏪ 正在往前回溯 2 週課表...');
       for (let prevStep = 0; prevStep < 2; prevStep++) {
         const moved = await slideNav('prev');
         if (!moved) break;
-        await page.waitForTimeout(1800); // 充足等待輪播動畫
+        await page.waitForTimeout(1800);
       }
 
       const visitedWeeks = new Set();
       let lastWeek = "";
       let noChangeCount = 0;
 
-      // 掃描最多 8 週
       for (let week = 1; week <= 8; week++) {
         await page.waitForTimeout(1200);
         const weekData = await extractCurrentWeek();
@@ -185,20 +175,18 @@ const axios = require('axios');
           console.log(`  🔎 週次 [${weekData.weekRange}] 擷取 ${weekCourses.length} 堂課程`);
         } else if (weekData.weekRange === lastWeek) {
           noChangeCount++;
-          // 連續 2 次沒變化才判定真正到底，避免單次動畫卡住就被踢出
           if (noChangeCount >= 2) {
             console.log('  📌 課表無更新或已到底。');
             break;
           }
         }
 
-        // 翻頁至下一週
         const movedNext = await slideNav('next');
         if (!movedNext) {
           console.log('  📌 已到達官方開放的最末週。');
           break;
         }
-        await page.waitForTimeout(1800); // 確保翻頁動畫徹底完成
+        await page.waitForTimeout(1800);
       }
     } catch (err) {
       console.error(`  ⚠️ 任務 [${task.name}] 爬取異常：`, err.message);
@@ -207,7 +195,6 @@ const axios = require('axios');
 
   await browser.close();
 
-  // 聯集去重
   const uniqueMap = new Map();
   allCourses.forEach(c => {
     const key = `${c.date}_${c.start}_${c.branch}_${c.teacher}_${c.className}`;
@@ -218,7 +205,7 @@ const axios = require('axios');
     (a.date + a.start).localeCompare(b.date + b.start)
   );
 
-  console.log(`\n✅ 聯集篩選完成！總計取得 ${finalCourses.length} 堂課。`);
+  console.log(`\n✅ 抓取完成！總計取得 ${finalCourses.length} 堂課。`);
 
   if (finalCourses.length === 0) {
     console.error('⚠️ 警告：抓取筆數為 0，放棄同步以保護舊資料！');
