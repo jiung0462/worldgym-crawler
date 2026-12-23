@@ -35,9 +35,14 @@ const axios = require('axios');
 
       const startMonth = parseInt(match[1], 10);
       const startDay = parseInt(match[2], 10);
-      const year = parseInt(match[5], 10);
-      const weekRange = `${year}-${String(startMonth).padStart(2, '0')}-${String(startDay).padStart(2, '0')}`;
-      const baseMonday = new Date(year, startMonth - 1, startDay);
+      const endMonth = match[3] ? parseInt(match[3], 10) : startMonth;
+      const endYear = parseInt(match[5], 10);
+
+      // 修正跨年週：例如「12月 28 - 1月 3, 2027」，開始月份(12) > 結束月份(1)，則開始年份需為 2026
+      const startYear = (startMonth > endMonth) ? (endYear - 1) : endYear;
+
+      const weekRange = `${startYear}-${String(startMonth).padStart(2, '0')}-${String(startDay).padStart(2, '0')}`;
+      const baseMonday = new Date(startYear, startMonth - 1, startDay);
 
       let colCenters = [];
       const dayContainers = Array.from(document.querySelectorAll('#schedule_area .schedule_list_day, #schedule_area .day_item, #schedule_area .slick-slide:not(.slick-cloned)'));
@@ -142,8 +147,24 @@ const axios = require('axios');
     console.log(`\n🌐 [${i + 1}/${scrapeTasks.length}] 正在爬取任務：${task.name}`);
 
     try {
-      await page.goto(task.url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-      await page.waitForSelector('#schedule_area', { timeout: 15000 }).catch(() => {});
+      // 加入 60 秒逾時與自動重試 3 次機制
+      const maxRetries = 3;
+      for (let attempt = 1; attempt <= maxRetries; attempt++) {
+        try {
+          console.log(`  🔄 第 ${attempt}/${maxRetries} 次嘗試載入頁面...`);
+          await page.goto(task.url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+          break;
+        } catch (err) {
+          console.log(`  ⚠️ 第 ${attempt} 次載入逾時：${err.message}`);
+          if (attempt < maxRetries) {
+            await page.waitForTimeout(5000);
+          } else {
+            throw err;
+          }
+        }
+      }
+
+      await page.waitForSelector('#schedule_area', { timeout: 20000 }).catch(() => {});
       await page.waitForTimeout(2500);
 
       console.log('  ⏪ 正在往前回溯 2 週課表...');
