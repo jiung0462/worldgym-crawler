@@ -110,6 +110,10 @@ const axios = require('axios');
         if (lines.length >= 2 && !lines[1].includes('店') && !lines[1].includes(':')) {
           className = lines[1];
         }
+        // 若卡片內容包含「飛輪教室」，在課程名稱後面加上 (飛輪)
+        if (card.innerText.includes('飛輪教室') && className && !className.includes('(飛輪)')) {
+          className += ' (飛輪)';
+        }
 
         if (start && branch) {
           list.push({ date: dateStr, start, end, branch, teacher, className });
