@@ -208,6 +208,12 @@ const axios = require('axios');
 
           allCourses.push(...weekCourses);
           console.log(`  🔎 週次 [${weekData.weekRange}] 擷取 ${weekCourses.length} 堂課程`);
+
+          // DEBUG：印出 2027-01-02 實際從官網抓到的課程，用來確認是否為最新資料
+          const jan2 = weekCourses.filter(c => c.date === '2027-01-02');
+          if (jan2.length > 0) {
+            console.log(`  🔍 [DEBUG] 1/2 擷取到 ${jan2.length} 堂，前 3 筆：`, JSON.stringify(jan2.slice(0, 3)));
+          }
         } else if (weekData.weekRange === lastWeek) {
           noChangeCount++;
           if (noChangeCount >= 2) {
