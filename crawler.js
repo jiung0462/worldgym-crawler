@@ -10,6 +10,10 @@ const axios = require('axios');
   });
   const page = await context.newPage();
 
+  // 透過 CDP 強制關閉瀏覽器 HTTP 快取，避免讀到舊頁面
+  const client = await context.newCDPSession(page);
+  await client.send('Network.setCacheDisabled', { cacheDisabled: true });
+
   await page.route('**/*', (route) => {
     const url = route.request().url();
     if (url.includes('google-analytics') || url.includes('facebook') || url.includes('gtag')) {
@@ -151,12 +155,18 @@ const axios = require('axios');
     console.log(`\n🌐 [${i + 1}/${scrapeTasks.length}] 正在爬取任務：${task.name}`);
 
     try {
-      // 加入 60 秒逾時與自動重試 3 次機制
+      // 加入 60 秒逾時、自動重試 3 次與「破除快取」機制
       const maxRetries = 3;
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
           console.log(`  🔄 第 ${attempt}/${maxRetries} 次嘗試載入頁面...`);
-          await page.goto(task.url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+          // 動態加上時間戳記破除 CDN / 瀏覽器快取
+          const bustUrl = task.url.replace('#query_result', `&_t=${Date.now()}#query_result`);
+
+          await page.goto(bustUrl, {
+            waitUntil: 'networkidle', // 等網路請求靜止，確保最新課表 AJAX 載完
+            timeout: 60000
+          });
           break;
         } catch (err) {
           console.log(`  ⚠️ 第 ${attempt} 次載入逾時：${err.message}`);
@@ -183,7 +193,7 @@ const axios = require('axios');
       let noChangeCount = 0;
 
       for (let week = 1; week <= 8; week++) {
-        await page.waitForTimeout(1200);
+        await page.waitForTimeout(1500);
         const weekData = await extractCurrentWeek();
 
         if (weekData.weekRange && !visitedWeeks.has(weekData.weekRange)) {
@@ -211,7 +221,7 @@ const axios = require('axios');
           console.log('  📌 已到達官方開放的最末週。');
           break;
         }
-        await page.waitForTimeout(1800);
+        await page.waitForTimeout(2000);
       }
     } catch (err) {
       console.error(`  ⚠️ 任務 [${task.name}] 爬取異常：`, err.message);
